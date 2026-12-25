@@ -93,4 +93,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     testImplementation("junit:junit:4.13.2")
+    // The Android unit-test android.jar stubs org.json. A real implementation is
+    // needed only on the JVM test classpath so LocalSessionStore JSON can be tested.
+    testImplementation("org.json:json:20231013")
 }
