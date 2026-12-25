@@ -8,9 +8,12 @@ import com.privatechrono.app.data.LocalSessionStore
 import com.privatechrono.app.data.Profile
 import com.privatechrono.app.data.RecordMode
 import com.privatechrono.app.data.StopResult
+import com.privatechrono.app.data.ThemeMode
 import com.privatechrono.app.domain.CommitmentLogic
 import com.privatechrono.app.domain.DateUtils
+import com.privatechrono.app.domain.GenderLogic
 import com.privatechrono.app.reminder.ReminderScheduler
+import com.privatechrono.app.timer.TimerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +26,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     init {
+        enforceModeAtStartup()
         reconcileReminder()
+        reconcileTimerService()
     }
 
     fun refresh() {
@@ -31,27 +36,77 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // -------------------------------------------------------------------------
-    // Onboarding, profile and mode
+    // Onboarding, profile, theme and mode
     // -------------------------------------------------------------------------
 
-    fun completeOnboarding(gender: String) {
-        store.completeOnboarding(gender)
+    /**
+     * Initial onboarding: the default mode is the primary mode for the selected
+     * gender, so a first-time female user starts with 矿工 rather than being sent
+     * to the generic duration-only mode.
+     */
+    fun completeOnboarding(profile: Profile) {
+        val normalized = GenderLogic.normalize(profile.gender, profile.customGender)
+        if (!normalized.hasGender) return
+        store.completeOnboarding(normalized)
+        store.setCurrentMode(GenderLogic.defaultModeFor(normalized.genderGroup))
         refresh()
+        reconcileReminder()
+        reconcileTimerService()
     }
 
-    fun updateGender(gender: String) {
-        store.saveProfile(Profile(gender))
-        refresh()
+    /**
+     * Existing v1.0 users who skipped gender must choose one before entering the
+     * app. Their data is untouched; only an invalid current mode is coerced.
+     */
+    fun completeRequiredGender(profile: Profile) {
+        applyGenderChange(profile)
     }
 
+    /** Changing gender keeps a still-valid mode; otherwise the mode becomes 仅记录时长. */
+    fun updateGender(profile: Profile) {
+        applyGenderChange(profile)
+    }
+
+    private fun applyGenderChange(profile: Profile) {
+        val normalized = GenderLogic.normalize(profile.gender, profile.customGender)
+        if (!normalized.hasGender) return
+        store.saveProfile(normalized)
+        val currentMode = store.readCurrentMode()
+        store.setCurrentMode(
+            GenderLogic.validModeFor(normalized.genderGroup, currentMode),
+        )
+        refresh()
+        reconcileTimerService()
+    }
+
+    /** Clearing gender is allowed, but the root UI immediately requires choosing it again. */
     fun clearGender() {
         store.clearGender()
         refresh()
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        store.saveThemeMode(mode)
+        refresh()
+    }
+
     fun setMode(mode: RecordMode) {
+        val profile = _state.value.profile
+        if (!profile.hasGender) return
+        if (mode !in GenderLogic.availableModes(profile.genderGroup)) return
         store.setCurrentMode(mode)
         refresh()
+    }
+
+    private fun enforceModeAtStartup() {
+        val snapshot = _state.value
+        if (!snapshot.onboardingDone || !snapshot.profile.hasGender) return
+        val target = GenderLogic.validModeFor(snapshot.profile.genderGroup, snapshot.currentMode)
+        val activeMode = snapshot.activeStart?.mode
+        if (target != snapshot.currentMode || (activeMode != null && activeMode != target)) {
+            store.setCurrentMode(target)
+            refresh()
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -59,14 +114,46 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // -------------------------------------------------------------------------
 
     fun startTimer(): Boolean {
-        val started = store.startActive(_state.value.currentMode, System.currentTimeMillis())
+        val snapshot = _state.value
+        val allowedModes = GenderLogic.availableModes(snapshot.profile.genderGroup)
+        val mode = if (snapshot.currentMode in allowedModes) {
+            snapshot.currentMode
+        } else {
+            GenderLogic.validModeFor(snapshot.profile.genderGroup, snapshot.currentMode)
+        }
+        if (mode != snapshot.currentMode) {
+            store.setCurrentMode(mode)
+        }
+
+        val started = store.startActive(mode, System.currentTimeMillis())
+        if (!started) {
+            refresh()
+            return false
+        }
         refresh()
-        return started
+        TimerService.start(getApplication())
+        return true
     }
 
     fun stopTimer(): StopResult {
         val result = store.finishActive(System.currentTimeMillis())
         refresh()
+        when (result) {
+            is StopResult.Saved -> {
+                if (result.breached) {
+                    ReminderScheduler.cancel(getApplication())
+                }
+                TimerService.stop(getApplication())
+            }
+
+            StopResult.TooShort,
+            StopResult.NotRunning -> TimerService.stop(getApplication())
+
+            StopResult.Failed -> {
+                // If activeStart survived a failed commit, keep its foreground service alive.
+                reconcileTimerService()
+            }
+        }
         return result
     }
 
@@ -98,7 +185,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // -------------------------------------------------------------------------
-    // Daily check-ins and commitment
+    // Daily check-ins and stopping-behaviour record
     // -------------------------------------------------------------------------
 
     fun toggleTodayCheckin(): Boolean {
@@ -164,6 +251,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.value.commitment,
             DateUtils.todayKey(),
         )
+    }
+
+    private fun reconcileTimerService() {
+        if (_state.value.activeStart != null) {
+            TimerService.refresh(getApplication())
+        } else {
+            TimerService.stop(getApplication())
+        }
     }
 
     companion object {

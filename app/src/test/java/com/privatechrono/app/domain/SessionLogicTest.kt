@@ -1,17 +1,34 @@
 package com.privatechrono.app.domain
 
 import com.privatechrono.app.data.ActiveStart
+import com.privatechrono.app.data.Commitment
 import com.privatechrono.app.data.RecordMode
 import com.privatechrono.app.data.Session
 import com.privatechrono.app.data.StopResult
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import java.util.TimeZone
 
 class SessionLogicTest {
+
+    private lateinit var originalTimeZone: TimeZone
+
+    @Before
+    fun setUp() {
+        originalTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun tearDown() {
+        TimeZone.setDefault(originalTimeZone)
+    }
 
     @Test
     fun aSessionShorterThanOneSecondIsNotSaved() {
@@ -101,6 +118,75 @@ class SessionLogicTest {
         }
         val chart = SessionLogic.lastSevenChronological(sessions, RecordMode.A)
         assertEquals(listOf("2", "4", "6", "8"), chart.map { it.id })
+    }
+
+    @Test
+    fun everyModeTriggersTheSameBreachCheckDuringAnActivePeriod() {
+        val endedAt = DateUtils.parseDateKey("2026-12-27").time + 12L * 60L * 60L * 1_000L
+        val commitment = Commitment(
+            startDate = "2026-12-25",
+            durationDays = 7,
+            reminderHour = 21,
+            reminderMinute = 0,
+            createdAt = 1L,
+        )
+
+        RecordMode.entries.forEach { mode ->
+            val active = ActiveStart(mode = mode, startedAt = endedAt - 60_000L)
+            val finished = SessionLogic.finishSession(
+                active = active,
+                endedAt = endedAt,
+                id = "session-$mode",
+                commitment = commitment,
+                checkins = setOf("2026-12-26"),
+            )
+
+            assertNotNull(finished.session)
+            assertEquals(mode, finished.session!!.mode)
+            assertNotNull("Mode $mode must not bypass the breach check", finished.breachedCommitment)
+        }
+    }
+
+    @Test
+    fun savedRecordOutsideTheActivePeriodDoesNotEndCommitment() {
+        val endedAt = DateUtils.parseDateKey("2027-01-01").time + 12L * 60L * 60L * 1_000L
+        val commitment = Commitment(
+            startDate = "2026-12-25",
+            durationDays = 7,
+            reminderHour = 21,
+            reminderMinute = 0,
+            createdAt = 1L,
+        )
+        val finished = SessionLogic.finishSession(
+            active = ActiveStart(RecordMode.A, endedAt - 60_000L),
+            endedAt = endedAt,
+            id = "outside",
+            commitment = commitment,
+            checkins = emptySet(),
+        )
+        assertNotNull(finished.session)
+        assertNull(finished.breachedCommitment)
+    }
+
+    @Test
+    fun tooShortSessionDoesNotBreachThePeriod() {
+        val endedAt = DateUtils.parseDateKey("2026-12-27").time + 12L * 60L * 60L * 1_000L
+        val commitment = Commitment(
+            startDate = "2026-12-25",
+            durationDays = 7,
+            reminderHour = 21,
+            reminderMinute = 0,
+            createdAt = 1L,
+        )
+        val finished = SessionLogic.finishSession(
+            active = ActiveStart(RecordMode.A, endedAt - 500L),
+            endedAt = endedAt,
+            id = "short",
+            commitment = commitment,
+            checkins = emptySet(),
+        )
+        assertNull(finished.session)
+        assertNull(finished.breachedCommitment)
     }
 
     @Test

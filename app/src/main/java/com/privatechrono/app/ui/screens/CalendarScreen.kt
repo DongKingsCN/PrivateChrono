@@ -26,12 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -54,12 +48,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.privatechrono.app.R
 import com.privatechrono.app.data.AppState
 import com.privatechrono.app.data.Commitment
 import com.privatechrono.app.data.Session
@@ -70,6 +66,7 @@ import com.privatechrono.app.domain.CommitmentStatus
 import com.privatechrono.app.domain.DateUtils
 import com.privatechrono.app.domain.formatDuration
 import com.privatechrono.app.reminder.NotificationHelper
+import com.privatechrono.app.timer.TimerService
 import com.privatechrono.app.ui.AppViewModel
 import com.privatechrono.app.ui.components.ConfirmDialog
 import com.privatechrono.app.ui.components.ModeBadge
@@ -108,9 +105,12 @@ fun CalendarScreen(
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-    ) {
+    ) { granted ->
         permissionGranted = NotificationHelper.hasNotificationPermission(context)
         notificationsEnabled = NotificationHelper.notificationsEnabled(context)
+        if (granted) {
+            TimerService.refresh(context)
+        }
     }
 
     val requestNotificationPermission: () -> Unit = {
@@ -174,14 +174,14 @@ fun CalendarScreen(
             onSign = { days, hour, minute ->
                 val signed = viewModel.signCommitment(days, hour, minute)
                 if (signed) {
-                    showMessage("已立约 $days 天，每日 ${DateUtils.formatTime(hour, minute)} 提醒")
+                    showMessage("已开始停止行为记录 $days 天，每日 ${DateUtils.formatTime(hour, minute)} 提醒")
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         !NotificationHelper.hasNotificationPermission(context)
                     ) {
                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 } else {
-                    showMessage("当前已有进行中的立约，完成后或解除后再重新立约")
+                    showMessage("当前已有进行中的停止行为记录，完成后或解除后再重新开始")
                 }
             },
             onUpdateTime = { hour, minute ->
@@ -190,7 +190,7 @@ fun CalendarScreen(
             },
             onRelease = {
                 viewModel.releaseCommitment()
-                showMessage("已解除立约，每日提醒已取消")
+                showMessage("已解除停止行为记录，每日提醒已取消")
             },
             onToggleTodayCheckin = { toggleTodayCheckin() },
             onRequestNotificationPermission = requestNotificationPermission,
@@ -247,18 +247,21 @@ private fun CommitmentCard(
         CommitmentPhase.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
         CommitmentPhase.ACTIVE -> SuccessGreen
         CommitmentPhase.COMPLETED -> MaterialTheme.colorScheme.tertiary
+        CommitmentPhase.BREACHED -> MaterialTheme.colorScheme.error
         CommitmentPhase.RELEASED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val title = when (status.phase) {
-        CommitmentPhase.NONE -> "还没有立约"
-        CommitmentPhase.ACTIVE -> "立约进行中"
-        CommitmentPhase.COMPLETED -> "本期立约已到期"
-        CommitmentPhase.RELEASED -> "已解除立约"
+        CommitmentPhase.NONE -> "还没有开始停止行为记录"
+        CommitmentPhase.ACTIVE -> "停止行为记录进行中"
+        CommitmentPhase.COMPLETED -> "本期停止行为记录已到期"
+        CommitmentPhase.BREACHED -> "本次自律周期已结束"
+        CommitmentPhase.RELEASED -> "已解除停止行为记录"
     }
     val pill = when (status.phase) {
-        CommitmentPhase.NONE -> "未立约"
+        CommitmentPhase.NONE -> "未开始"
         CommitmentPhase.ACTIVE -> "进行中"
         CommitmentPhase.COMPLETED -> "已到期"
+        CommitmentPhase.BREACHED -> "已破戒"
         CommitmentPhase.RELEASED -> "已解除"
     }
 
@@ -269,7 +272,7 @@ private fun CommitmentCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "SELF-DISCIPLINE",
+                    text = "STOP RECORD",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -298,7 +301,7 @@ private fun CommitmentCard(
                     onDaysSelected = { selectedDays = it },
                     hour = signHour,
                     minute = signMinute,
-                    actionLabel = "开始立约",
+                    actionLabel = "开始停止行为记录",
                     onPickTime = {
                         showTimePickerDialog(context, signHour, signMinute) { hour, minute ->
                             signHour = hour
@@ -357,7 +360,7 @@ private fun CommitmentCard(
                     },
                 ) {
                     Icon(
-                        imageVector = if (status.todayChecked) Icons.Filled.Close else Icons.Filled.Check,
+                        painter = painterResource(if (status.todayChecked) R.drawable.ic_close else R.drawable.ic_check),
                         contentDescription = null,
                         modifier = Modifier.size(19.dp),
                     )
@@ -371,7 +374,7 @@ private fun CommitmentCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Schedule,
+                        painter = painterResource(R.drawable.ic_schedule),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
@@ -421,7 +424,7 @@ private fun CommitmentCard(
                         shape = RoundedCornerShape(16.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Schedule,
+                            painter = painterResource(R.drawable.ic_schedule),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -430,11 +433,12 @@ private fun CommitmentCard(
                     }
                     TextButton(
                         onClick = { showReleaseDialog = true },
+                        modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColors(
                             contentColor = MaterialTheme.colorScheme.error,
                         ),
                     ) {
-                        Text("解除立约")
+                        Text("解除停止行为记录")
                     }
                 }
             }
@@ -442,7 +446,7 @@ private fun CommitmentCard(
             CommitmentPhase.COMPLETED -> {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "本期立约已经到期。本期共打卡 ${status.checkedDays} / ${status.totalDays} 天；打卡记录会继续保留。",
+                    text = "本期停止行为记录已经到期。本期共打卡 ${status.checkedDays} / ${status.totalDays} 天；打卡记录会继续保留。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -452,7 +456,31 @@ private fun CommitmentCard(
                     onDaysSelected = { selectedDays = it },
                     hour = signHour,
                     minute = signMinute,
-                    actionLabel = "重新立约",
+                    actionLabel = "重新开始",
+                    onPickTime = {
+                        showTimePickerDialog(context, signHour, signMinute) { hour, minute ->
+                            signHour = hour
+                            signMinute = minute
+                        }
+                    },
+                    onSign = { onSign(selectedDays, signHour, signMinute) },
+                )
+            }
+
+            CommitmentPhase.BREACHED -> {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "破戒，本次自律周期已结束。本期共打卡 ${status.checkedDays} / ${status.totalDays} 天；后续提醒已取消，历史记录和打卡数据保留。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(14.dp))
+                SignCommitmentForm(
+                    selectedDays = selectedDays,
+                    onDaysSelected = { selectedDays = it },
+                    hour = signHour,
+                    minute = signMinute,
+                    actionLabel = "重新开始",
                     onPickTime = {
                         showTimePickerDialog(context, signHour, signMinute) { hour, minute ->
                             signHour = hour
@@ -466,7 +494,7 @@ private fun CommitmentCard(
             CommitmentPhase.RELEASED -> {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "你已解除本次立约。期间共打卡 ${status.checkedDays} 天；已完成的打卡不会被删除。",
+                    text = "你已解除本次停止行为记录。期间共打卡 ${status.checkedDays} 天；已完成的打卡不会被删除。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -476,7 +504,7 @@ private fun CommitmentCard(
                     onDaysSelected = { selectedDays = it },
                     hour = signHour,
                     minute = signMinute,
-                    actionLabel = "重新立约",
+                    actionLabel = "重新开始",
                     onPickTime = {
                         showTimePickerDialog(context, signHour, signMinute) { hour, minute ->
                             signHour = hour
@@ -491,9 +519,9 @@ private fun CommitmentCard(
 
     if (showReleaseDialog) {
         ConfirmDialog(
-            title = "解除本次立约？",
-            text = "解除后，本次立约立即结束，每日提醒也会取消。已完成的打卡会保留，之后可以重新立约。",
-            confirmLabel = "解除立约",
+            title = "解除本次停止行为记录？",
+            text = "解除后，本次停止行为记录立即结束，每日提醒也会取消。已完成的打卡会保留，之后可以重新开始。",
+            confirmLabel = "解除停止行为记录",
             onConfirm = {
                 showReleaseDialog = false
                 onRelease()
@@ -534,7 +562,7 @@ private fun SignCommitmentForm(
     onSign: () -> Unit,
 ) {
     Text(
-        text = "选择立约天数",
+        text = "选择记录周期",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -565,7 +593,7 @@ private fun SignCommitmentForm(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Filled.Schedule,
+                painter = painterResource(R.drawable.ic_schedule),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
@@ -604,7 +632,7 @@ private fun SignCommitmentForm(
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "立约从今天开始计算。首次立约会请求通知权限，拒绝不影响立约和打卡。",
+        text = "停止行为记录从今天开始计算。首次开始会请求通知权限，拒绝不影响打卡和记录。",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -630,7 +658,7 @@ private fun CalendarCard(
         ) {
             IconButton(onClick = onPreviousMonth) {
                 Icon(
-                    imageVector = Icons.Filled.ChevronLeft,
+                    painter = painterResource(R.drawable.ic_chevron_left),
                     contentDescription = "上个月",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -644,7 +672,7 @@ private fun CalendarCard(
             )
             IconButton(onClick = onNextMonth) {
                 Icon(
-                    imageVector = Icons.Filled.ChevronRight,
+                    painter = painterResource(R.drawable.ic_chevron_right),
                     contentDescription = "下个月",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -699,7 +727,7 @@ private fun CalendarCard(
             )
             Spacer(Modifier.width(14.dp))
             Icon(
-                imageVector = Icons.Filled.Check,
+                painter = painterResource(R.drawable.ic_check),
                 contentDescription = null,
                 tint = SuccessGreen,
                 modifier = Modifier.size(12.dp),
@@ -806,7 +834,7 @@ private fun RowScope.CalendarDayCell(
                         }
                         if (isChecked) {
                             Icon(
-                                imageVector = Icons.Filled.Check,
+                                painter = painterResource(R.drawable.ic_check),
                                 contentDescription = "已打卡",
                                 tint = checkColor,
                                 modifier = Modifier.size(11.dp),
@@ -918,7 +946,7 @@ private fun SelectedDayCard(
                 },
             ) {
                 Icon(
-                    imageVector = if (checked) Icons.Filled.Close else Icons.Filled.Check,
+                    painter = painterResource(if (checked) R.drawable.ic_close else R.drawable.ic_check),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

@@ -4,6 +4,7 @@ import com.privatechrono.app.data.Commitment
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -29,6 +30,7 @@ class CommitmentLogicTest {
         startDate: String = "2026-12-25",
         days: Int = 7,
         releasedAt: Long? = null,
+        breachedAt: Long? = null,
     ) = Commitment(
         startDate = startDate,
         durationDays = days,
@@ -36,7 +38,11 @@ class CommitmentLogicTest {
         reminderMinute = 0,
         createdAt = 1L,
         releasedAt = releasedAt,
+        breachedAt = breachedAt,
     )
+
+    private fun midday(dateKey: String): Long =
+        DateUtils.parseDateKey(dateKey).time + 12L * 60L * 60L * 1_000L
 
     @Test
     fun noCommitmentIsNoneButTodayCheckinIsStillKnown() {
@@ -127,5 +133,79 @@ class CommitmentLogicTest {
     fun fourteenAndThirtyDayContractsHaveCorrectEndDates() {
         assertEquals("2027-01-07", commitment(startDate = "2026-12-25", days = 14).endDate)
         assertEquals("2027-01-23", commitment(startDate = "2026-12-25", days = 30).endDate)
+    }
+
+    @Test
+    fun savedRecordDuringActivePeriodEndsCommitmentByBreach() {
+        val active = commitment()
+        val endedAt = midday("2026-12-27")
+
+        val ended = CommitmentLogic.breachedCommitment(
+            commitment = active,
+            endedAt = endedAt,
+            checkins = setOf("2026-12-25", "2026-12-26"),
+        )
+
+        assertNotNull(ended)
+        assertEquals(endedAt, ended!!.releasedAt)
+        assertEquals(endedAt, ended.breachedAt)
+
+        val status = CommitmentLogic.evaluate(
+            commitment = ended,
+            todayKey = "2026-12-27",
+            checkins = setOf("2026-12-25", "2026-12-26"),
+        )
+        assertEquals(CommitmentPhase.BREACHED, status.phase)
+        assertFalse(status.isActive)
+        assertEquals(2, status.checkedDays)
+    }
+
+    @Test
+    fun breachOnlyHappensInsideAnActivePeriod() {
+        val active = commitment()
+        assertNull(CommitmentLogic.breachedCommitment(null, midday("2026-12-27"), emptySet()))
+        assertNull(
+            CommitmentLogic.breachedCommitment(
+                active,
+                midday("2027-01-01"),
+                emptySet(),
+            ),
+        )
+        assertNull(
+            CommitmentLogic.breachedCommitment(
+                commitment(releasedAt = 123L),
+                midday("2026-12-27"),
+                emptySet(),
+            ),
+        )
+        assertNull(
+            CommitmentLogic.breachedCommitment(
+                commitment(breachedAt = 456L, releasedAt = 456L),
+                midday("2026-12-27"),
+                emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun reminderIsActiveOnlyInsideTheContractAndNotAfterBreachOrRelease() {
+        val active = commitment()
+        assertTrue(CommitmentLogic.isReminderActive(active, "2026-12-25"))
+        assertTrue(CommitmentLogic.isReminderActive(active, "2026-12-31"))
+        assertFalse(CommitmentLogic.isReminderActive(active, "2026-12-24"))
+        assertFalse(CommitmentLogic.isReminderActive(active, "2027-01-01"))
+        assertFalse(CommitmentLogic.isReminderActive(null, "2026-12-27"))
+        assertFalse(
+            CommitmentLogic.isReminderActive(
+                commitment(releasedAt = 123L),
+                "2026-12-27",
+            ),
+        )
+        assertFalse(
+            CommitmentLogic.isReminderActive(
+                commitment(breachedAt = 123L, releasedAt = 123L),
+                "2026-12-27",
+            ),
+        )
     }
 }

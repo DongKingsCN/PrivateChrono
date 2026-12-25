@@ -1,16 +1,24 @@
 package com.privatechrono.app.domain
 
+/**
+ * v1.2 rank ladder.
+ *
+ * The spec lists both "600 分钟 -> 斗宗强者" and "600 分钟以上 -> 老司机",
+ * followed by the explicit note that 600 minutes reaches 老司机. 老司机 therefore
+ * wins at 600 minutes and above. The 斗宗强者 entry is kept in the ladder as the
+ * 600-minute milestone name; the current tier at that same boundary is 老司机.
+ */
 enum class RankTier(
     val label: String,
     val minMinutes: Long,
+    val requirementLabel: String,
 ) {
-    BRONZE("青铜", 0),
-    SILVER("白银", 60),
-    GOLD("黄金", 180),
-    PLATINUM("铂金", 360),
-    DIAMOND("钻石", 720),
-    MASTER("大师", 1_440),
-    GRANDMASTER("宗师", 2_880),
+    BRONZE("青铜选手", 0, "0 分钟"),
+    NOVICE("初出茅庐", 10, "10 分钟"),
+    PROFICIENT("炉火纯青", 60, "60 分钟"),
+    SKILLED("熟练选手", 300, "300 分钟"),
+    DOUZONG("斗宗强者", 600, "600 分钟"),
+    VETERAN("老司机", 600, "600 分钟以上"),
     ;
 
     companion object {
@@ -46,3 +54,7 @@ fun calculateRankProgress(totalMillis: Long): RankProgress {
         fraction = fraction,
     )
 }
+
+/** Minutes still needed to reach every rung, including the current one (0). */
+fun minutesNeededForTier(totalMinutes: Long, tier: RankTier): Long =
+    (tier.minMinutes - totalMinutes).coerceAtLeast(0L)

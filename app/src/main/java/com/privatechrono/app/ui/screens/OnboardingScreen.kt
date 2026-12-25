@@ -16,8 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -25,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,26 +31,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.privatechrono.app.R
+import com.privatechrono.app.data.Profile
+import com.privatechrono.app.domain.GenderLogic
 import com.privatechrono.app.ui.components.BulletLine
-import com.privatechrono.app.ui.components.GenderEditor
+import com.privatechrono.app.ui.components.GenderSelector
 import com.privatechrono.app.ui.components.SoftCard
 
 @Composable
 fun OnboardingScreen(
-    onAccept: (gender: String) -> Unit,
+    onAccept: (Profile) -> Unit,
 ) {
     var agreed by rememberSaveable { mutableStateOf(false) }
-    var gender by rememberSaveable { mutableStateOf("") }
-    var skipped by rememberSaveable { mutableStateOf(false) }
+    var selectedGender by rememberSaveable { mutableStateOf<String?>(null) }
+    var customGender by rememberSaveable { mutableStateOf("") }
+    val genderProfile = GenderLogic.fromSelection(selectedGender, customGender)
+    val canContinue = agreed && genderProfile != null
 
     Scaffold(
         modifier = Modifier.imePadding(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         bottomBar = {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
                 tonalElevation = 0.dp,
             ) {
                 Column(
@@ -61,17 +65,21 @@ fun OnboardingScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
-                    if (!agreed) {
+                    if (!canContinue) {
                         Text(
-                            text = "请先勾选同意，才能开始使用",
+                            text = if (genderProfile == null) "请选择性别，并勾选同意后才能开始" else "请勾选同意后才能开始",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
                     Button(
-                        onClick = { onAccept(if (skipped) "" else gender.trim()) },
-                        enabled = agreed,
+                        onClick = {
+                            val profile = GenderLogic.fromSelection(selectedGender, customGender)
+                                ?: return@Button
+                            onAccept(profile)
+                        },
+                        enabled = canContinue,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp),
@@ -103,7 +111,7 @@ fun OnboardingScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Lock,
+                    painter = painterResource(R.drawable.ic_lock),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp),
@@ -111,7 +119,7 @@ fun OnboardingScreen(
             }
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "PRIVATE CHRONO",
+                text = "TIME SLOT",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
@@ -124,7 +132,7 @@ fun OnboardingScreen(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "一个只属于你的本地私密时长记录工具。开始前，请先确认以下边界与隐私说明。",
+                text = "时隙是一个只属于你的本地私密时长记录工具。开始前，请确认下面的边界、隐私与性别信息。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -172,56 +180,40 @@ fun OnboardingScreen(
                 Spacer(Modifier.height(10.dp))
                 BulletLine("卸载应用或清除应用数据会永久删除全部记录，无法恢复。")
                 Spacer(Modifier.height(10.dp))
-                BulletLine("立约提醒只在本机生成和展示，不发送任何网络请求。")
+                BulletLine("通知栏计时和停止行为记录提醒都只在本机生成和展示，不发送任何网络请求。")
             }
 
             Spacer(Modifier.height(14.dp))
             SoftCard {
                 Text(
-                    text = "关于你（可选）",
+                    text = "你的性别（必选）",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "性别自我描述仅用于表达你自己，不参与时长、段位、日历或任何统计计算。你可以自定义、跳过、之后再填写或清除。",
+                    text = "性别只决定首页可以选择的记录模式，不参与时长、段位、日历或任何统计计算。首次启动不能跳过；之后可在设置中修改。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(14.dp))
-                GenderEditor(
-                    value = gender,
-                    onValueChange = { newValue ->
-                        gender = newValue
-                        skipped = false
-                    },
+                GenderSelector(
+                    selectedLabel = selectedGender,
+                    customText = customGender,
+                    onSelect = { selectedGender = it },
+                    onCustomTextChange = { customGender = it },
                 )
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (selectedGender == null) {
                     Text(
-                        text = "不想填写？可以直接跳过。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = {
-                            gender = ""
-                            skipped = true
-                        },
-                    ) {
-                        Text("暂不填写")
-                    }
-                }
-                if (skipped) {
-                    Text(
-                        text = "已选择跳过。你之后可以在“设置”中补充或清除。",
+                        text = "请选择一项",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (genderProfile == null) {
+                    Text(
+                        text = "选择“其他”时，请填写自定义描述（最多 30 字）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }

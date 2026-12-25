@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,8 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.privatechrono.app.R
 import com.privatechrono.app.data.AppState
 import com.privatechrono.app.data.Session
 import com.privatechrono.app.domain.DateUtils
@@ -91,7 +90,7 @@ fun HistoryScreen(
             item(key = "empty") {
                 SoftCard {
                     EmptyState(
-                        icon = Icons.Filled.History,
+                        iconRes = R.drawable.ic_history,
                         title = "还没有记录",
                         description = "回到首页开始计时，结束后会在这里留下第一条记录。",
                     )
@@ -128,7 +127,7 @@ fun HistoryScreen(
     if (showClearDialog) {
         ConfirmDialog(
             title = "清空全部历史记录？",
-            text = "这会删除全部时长记录，但不会清除打卡、立约或性别信息。删除后无法恢复。",
+            text = "这会删除全部时长记录，但不会清除打卡、停止行为记录或性别信息。删除后无法恢复。",
             confirmLabel = "清空全部",
             onConfirm = {
                 onClearAll()
@@ -176,7 +175,7 @@ private fun SessionHistoryCard(
             }
             IconButton(onClick = onDeleteRequest) {
                 Icon(
-                    imageVector = Icons.Filled.Delete,
+                    painter = painterResource(R.drawable.ic_delete),
                     contentDescription = "删除这条记录",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),

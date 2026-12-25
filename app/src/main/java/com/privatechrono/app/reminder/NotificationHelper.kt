@@ -3,6 +3,7 @@ package com.privatechrono.app.reminder
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -20,20 +21,38 @@ import com.privatechrono.app.R
 
 object NotificationHelper {
     const val CHANNEL_ID = "daily_checkin_reminder"
-    private const val NOTIFICATION_ID = 4201
+    const val TIMER_CHANNEL_ID = "active_timer"
+    const val TIMER_NOTIFICATION_ID = 4202
+    private const val REMINDER_NOTIFICATION_ID = 4201
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "每日自律提醒",
-            NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply {
-            description = "立约期间提醒你完成当天的自律打卡"
+
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val reminderChannel = NotificationChannel(
+                CHANNEL_ID,
+                "每日自律提醒",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "停止行为记录期间提醒你完成当天的自律打卡"
+            }
+            manager.createNotificationChannel(reminderChannel)
         }
-        manager.createNotificationChannel(channel)
+
+        if (manager.getNotificationChannel(TIMER_CHANNEL_ID) == null) {
+            val timerChannel = NotificationChannel(
+                TIMER_CHANNEL_ID,
+                "通知栏计时",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "计时进行时显示常驻计时通知，防止后台进程被系统过早回收"
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+            }
+            manager.createNotificationChannel(timerChannel)
+        }
     }
 
     fun hasNotificationPermission(context: Context): Boolean =
@@ -50,20 +69,22 @@ object NotificationHelper {
         hasNotificationPermission(context) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+    private fun openAppPendingIntent(context: Context, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     @SuppressLint("MissingPermission")
     fun showReminder(context: Context) {
         if (!notificationsEnabled(context)) return
         ensureChannel(context)
-
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
@@ -76,14 +97,36 @@ object NotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(openAppPendingIntent(context, 0))
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            NotificationManagerCompat.from(context).notify(REMINDER_NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             // Permission can be revoked between the check and notify call.
         }
+    }
+
+    /**
+     * A silent, ongoing notification with a system chronometer. The system updates
+     * the elapsed time, so the service does not need a per-second wakeup.
+     */
+    fun buildTimerNotification(context: Context, startedAt: Long): Notification {
+        ensureChannel(context)
+        return NotificationCompat.Builder(context, TIMER_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_timer_notification)
+            .setContentTitle("正在计时")
+            .setContentText("点击返回时隙查看或停止计时")
+            .setContentIntent(openAppPendingIntent(context, 1))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
+            .setWhen(startedAt)
+            .setUsesChronometer(true)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
     }
 
     fun openNotificationSettings(context: Context) {

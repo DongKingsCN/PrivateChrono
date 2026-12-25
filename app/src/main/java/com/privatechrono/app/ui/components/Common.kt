@@ -1,7 +1,11 @@
 package com.privatechrono.app.ui.components
 
+import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,15 +18,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,13 +40,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.privatechrono.app.R
+import com.privatechrono.app.data.GenderOption
 import com.privatechrono.app.data.RecordMode
 import com.privatechrono.app.domain.DateUtils
+import com.privatechrono.app.domain.GenderLogic
 import kotlinx.coroutines.delay
 
 @Composable
@@ -140,12 +144,13 @@ fun ModeSelector(
     selected: RecordMode,
     onSelect: (RecordMode) -> Unit,
     modifier: Modifier = Modifier,
+    modes: List<RecordMode> = RecordMode.entries,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RecordMode.entries.forEach { mode ->
+        modes.forEach { mode ->
             val isSelected = mode == selected
             val background = if (isSelected) {
                 MaterialTheme.colorScheme.primary
@@ -212,7 +217,7 @@ fun ModeBadge(
 fun BulletLine(
     text: String,
     modifier: Modifier = Modifier,
-    icon: ImageVector = Icons.Filled.CheckCircle,
+    @DrawableRes iconRes: Int = R.drawable.ic_check_circle,
     iconTint: Color = MaterialTheme.colorScheme.primary,
 ) {
     Row(
@@ -220,7 +225,7 @@ fun BulletLine(
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
-            imageVector = icon,
+            painter = painterResource(iconRes),
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier
@@ -238,7 +243,7 @@ fun BulletLine(
 
 @Composable
 fun EmptyState(
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     title: String,
     description: String,
     modifier: Modifier = Modifier,
@@ -257,7 +262,7 @@ fun EmptyState(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(30.dp),
@@ -280,35 +285,85 @@ fun EmptyState(
     }
 }
 
+/**
+ * v1.2 gender picker. Every option is explicit; "其他" requires a custom description,
+ * and there is deliberately no skip / "暂不透露" option.
+ */
 @Composable
-fun GenderEditor(
-    value: String,
-    onValueChange: (String) -> Unit,
+fun GenderSelector(
+    selectedLabel: String?,
+    customText: String,
+    onSelect: (String) -> Unit,
+    onCustomTextChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val presets = listOf("女性", "男性", "非二元")
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            presets.forEach { preset ->
-                FilterChip(
-                    selected = value == preset,
-                    onClick = { onValueChange(if (value == preset) "" else preset) },
-                    label = { Text(preset) },
-                )
+        GenderOption.entries.chunked(2).forEach { rowOptions ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowOptions.forEach { option ->
+                    val selected = selectedLabel == option.label
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerLow,
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) Color.Transparent
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            .clickable { onSelect(option.label) }
+                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                if (rowOptions.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
             }
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.size(10.dp))
-        OutlinedTextField(
-            value = value,
-            onValueChange = { newValue ->
-                if (newValue.length <= 24) onValueChange(newValue)
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("自定义描述（可选）") },
-            placeholder = { Text("例如：酷儿、不想定义……") },
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-        )
+
+        if (selectedLabel == GenderOption.OTHER.label) {
+            Spacer(Modifier.height(2.dp))
+            OutlinedTextField(
+                value = customText,
+                onValueChange = { value ->
+                    if (value.length <= GenderLogic.MAX_CUSTOM_GENDER_LENGTH) {
+                        onCustomTextChange(value)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("自定义描述（必填）") },
+                placeholder = { Text("例如：酷儿、不想定义……") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+            )
+            Text(
+                text = "${customText.length}/${GenderLogic.MAX_CUSTOM_GENDER_LENGTH}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
+        }
     }
 }
 
@@ -321,25 +376,37 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     destructive: Boolean = true,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = confirmLabel,
-                    color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        },
-        dismissButton = {
+    GlassDialog(onDismissRequest = onDismiss) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             TextButton(onClick = onDismiss) {
                 Text("取消")
             }
-        },
-    )
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = confirmLabel,
+                    color = if (destructive) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
 }
 
 fun showTimePickerDialog(
@@ -356,6 +423,18 @@ fun showTimePickerDialog(
         true,
     ).show()
 }
+
+/** Opens a URL in the user's browser; the app itself still has no network permission. */
+fun openUrl(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    if (context !is Activity) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+const val PRISMAL_REPO_URL = "https://github.com/styropyr0/PrismalAGSL"
+const val APP_REPO_URL = "https://github.com/DongKingsCN/PrivateChrono"
 
 /**
  * Emits the local date key and refreshes it just after midnight, so check-in and

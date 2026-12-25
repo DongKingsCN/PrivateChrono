@@ -21,9 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,11 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.privatechrono.app.R
 import com.privatechrono.app.data.AppState
 import com.privatechrono.app.data.RecordMode
 import com.privatechrono.app.data.Session
@@ -53,6 +51,8 @@ import com.privatechrono.app.domain.calculateRankProgress
 import com.privatechrono.app.domain.formatCompactDuration
 import com.privatechrono.app.domain.formatDuration
 import com.privatechrono.app.ui.components.EmptyState
+import com.privatechrono.app.ui.components.GlassPanel
+import com.privatechrono.app.ui.components.RankOverviewDialog
 import com.privatechrono.app.ui.components.ScreenHeader
 import com.privatechrono.app.ui.components.SectionHeading
 import com.privatechrono.app.ui.components.SoftCard
@@ -72,6 +72,7 @@ fun StatsScreen(state: AppState) {
         calculateRankProgress(state.sessions.sumOf { it.durationMillis })
     }
     val rankColor = rankTierColor(rankProgress.tier)
+    var showRankDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -166,7 +167,11 @@ fun StatsScreen(state: AppState) {
         }
 
         Spacer(Modifier.height(16.dp))
-        SoftCard {
+        GlassPanel(
+            cornerRadius = 28.dp,
+            contentPadding = PaddingValues(20.dp),
+            onClick = { showRankDialog = true },
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -176,7 +181,7 @@ fun StatsScreen(state: AppState) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Star,
+                        painter = painterResource(R.drawable.ic_star),
                         contentDescription = null,
                         tint = rankColor,
                         modifier = Modifier.size(24.dp),
@@ -223,6 +228,12 @@ fun StatsScreen(state: AppState) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "点击查看完整段位列表",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
 
         Spacer(Modifier.height(16.dp))
@@ -234,7 +245,7 @@ fun StatsScreen(state: AppState) {
             Spacer(Modifier.height(16.dp))
             if (bars.isEmpty()) {
                 EmptyState(
-                    icon = Icons.Filled.BarChart,
+                    iconRes = R.drawable.ic_bar_chart,
                     title = "暂时没有可画的柱子",
                     description = "结束一次计时后，这里会显示最近 7 条记录的长度对比。",
                     modifier = Modifier.padding(vertical = 12.dp),
@@ -245,6 +256,13 @@ fun StatsScreen(state: AppState) {
         }
 
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (showRankDialog) {
+        RankOverviewDialog(
+            rankProgress = rankProgress,
+            onDismiss = { showRankDialog = false },
+        )
     }
 }
 

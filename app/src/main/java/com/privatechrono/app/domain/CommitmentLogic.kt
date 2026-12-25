@@ -6,6 +6,7 @@ enum class CommitmentPhase {
     NONE,
     ACTIVE,
     COMPLETED,
+    BREACHED,
     RELEASED,
 }
 
@@ -41,6 +42,7 @@ object CommitmentLogic {
 
         val endDate = commitment.endDate
         val phase = when {
+            commitment.breachedAt != null -> CommitmentPhase.BREACHED
             commitment.releasedAt != null -> CommitmentPhase.RELEASED
             todayKey > endDate -> CommitmentPhase.COMPLETED
             else -> CommitmentPhase.ACTIVE
@@ -62,6 +64,35 @@ object CommitmentLogic {
             checkedDays = checkedDays,
             todayChecked = todayKey in checkins,
             progress = currentDay.toFloat() / commitment.durationDays.toFloat(),
+        )
+    }
+
+    /** True only while reminders should be scheduled for an active period. */
+    fun isReminderActive(
+        commitment: Commitment?,
+        todayKey: String,
+    ): Boolean = commitment != null &&
+        commitment.releasedAt == null &&
+        commitment.breachedAt == null &&
+        todayKey >= commitment.startDate &&
+        todayKey <= commitment.endDate
+
+    /**
+     * Returns the commitment with both end markers set when a saved record is produced
+     * during an active self-discipline period. Mode is deliberately not a parameter:
+     * every saved session passes through the same check.
+     */
+    fun breachedCommitment(
+        commitment: Commitment?,
+        endedAt: Long,
+        checkins: Set<String>,
+    ): Commitment? {
+        if (commitment == null) return null
+        val status = evaluate(commitment, DateUtils.todayKey(endedAt), checkins)
+        if (!status.isActive) return null
+        return commitment.copy(
+            releasedAt = endedAt,
+            breachedAt = endedAt,
         )
     }
 }

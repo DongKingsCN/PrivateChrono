@@ -1,6 +1,7 @@
 package com.privatechrono.app.domain
 
 import com.privatechrono.app.data.ActiveStart
+import com.privatechrono.app.data.Commitment
 import com.privatechrono.app.data.RecordMode
 import com.privatechrono.app.data.Session
 import com.privatechrono.app.data.StopResult
@@ -9,6 +10,11 @@ data class DurationStats(
     val count: Int,
     val totalMillis: Long,
     val averageMillis: Long,
+)
+
+data class FinishedSession(
+    val session: Session?,
+    val breachedCommitment: Commitment?,
 )
 
 object SessionLogic {
@@ -38,6 +44,31 @@ object SessionLogic {
         if (active == null) return StopResult.NotRunning
         val session = createSession(id, active, endedAt) ?: return StopResult.TooShort
         return StopResult.Saved(session)
+    }
+
+    /**
+     * Finishes the active timer and checks the breach rule in one code path. The
+     * active mode is only copied onto the new session; it never gates the breach check,
+     * so switching between 机长 / 矿工 / 仅记录时长 cannot bypass an active period.
+     */
+    fun finishSession(
+        active: ActiveStart?,
+        endedAt: Long,
+        id: String,
+        commitment: Commitment?,
+        checkins: Set<String>,
+    ): FinishedSession {
+        if (active == null) return FinishedSession(session = null, breachedCommitment = null)
+        val session = createSession(id, active, endedAt)
+            ?: return FinishedSession(session = null, breachedCommitment = null)
+        return FinishedSession(
+            session = session,
+            breachedCommitment = CommitmentLogic.breachedCommitment(
+                commitment = commitment,
+                endedAt = endedAt,
+                checkins = checkins,
+            ),
+        )
     }
 
     fun sortAndTrim(sessions: List<Session>): List<Session> =

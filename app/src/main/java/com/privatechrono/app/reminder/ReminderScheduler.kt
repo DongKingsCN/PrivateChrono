@@ -5,6 +5,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.privatechrono.app.data.Commitment
+import com.privatechrono.app.domain.CommitmentLogic
 import com.privatechrono.app.domain.DateUtils
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -40,10 +41,7 @@ object ReminderScheduler {
     }
 
     fun sync(context: Context, commitment: Commitment?, todayKey: String) {
-        val active = commitment != null &&
-            commitment.releasedAt == null &&
-            todayKey <= commitment.endDate
-        if (active) {
+        if (CommitmentLogic.isReminderActive(commitment, todayKey)) {
             schedule(context, commitment!!.reminderHour, commitment.reminderMinute)
         } else {
             cancel(context)

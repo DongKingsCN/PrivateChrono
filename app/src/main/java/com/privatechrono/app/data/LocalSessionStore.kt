@@ -2,7 +2,9 @@ package com.privatechrono.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.privatechrono.app.domain.CommitmentLogic
 import com.privatechrono.app.domain.DateUtils
+import com.privatechrono.app.domain.GenderLogic
 import com.privatechrono.app.domain.SessionLogic
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,9 +27,9 @@ class LocalSessionStore private constructor(context: Context) {
     fun isOnboardingDone(): Boolean = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
 
     @Synchronized
-    fun completeOnboarding(gender: String) {
+    fun completeOnboarding(profile: Profile) {
         prefs.edit()
-            .putString(KEY_PROFILE, Profile(gender.trim()).toJson().toString())
+            .putString(KEY_PROFILE, profile.sanitized().toJson().toString())
             .putBoolean(KEY_ONBOARDING_DONE, true)
             .apply()
     }
@@ -45,14 +47,38 @@ class LocalSessionStore private constructor(context: Context) {
         editor.apply()
     }
 
+    fun readThemeMode(): ThemeMode =
+        ThemeMode.fromStorage(prefs.getString(KEY_THEME_MODE, ThemeMode.LIGHT.storageValue))
+
+    @Synchronized
+    fun saveThemeMode(themeMode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, themeMode.storageValue).apply()
+    }
+
     // -------------------------------------------------------------------------
-    // Profile (gender self-description, optional and never used in calculations)
+    // Profile (gender is required in v1.2 and selects the available modes)
     // -------------------------------------------------------------------------
 
+    /**
+     * v1.0 stored any text under `gender` (including "男性", "女性" or a custom
+     * description), and some users skipped it entirely. Normalize old values here
+     * and persist the upgraded form so the rest of the app sees one shape without
+     * losing the user's original description or any unrelated data.
+     */
+    @Synchronized
     fun readProfile(): Profile {
         val raw = prefs.getString(KEY_PROFILE, null) ?: return Profile()
         return try {
-            Profile(JSONObject(raw).optString("gender", "").trim())
+            val item = JSONObject(raw)
+            val normalized = GenderLogic.normalize(
+                rawGender = item.optString("gender", ""),
+                rawCustomGender = item.optString("customGender", ""),
+            )
+            val encoded = normalized.toJson().toString()
+            if (encoded != raw && normalized.hasGender) {
+                prefs.edit().putString(KEY_PROFILE, encoded).apply()
+            }
+            normalized
         } catch (_: Exception) {
             Profile()
         }
@@ -61,7 +87,7 @@ class LocalSessionStore private constructor(context: Context) {
     @Synchronized
     fun saveProfile(profile: Profile) {
         prefs.edit()
-            .putString(KEY_PROFILE, Profile(profile.gender.trim()).toJson().toString())
+            .putString(KEY_PROFILE, profile.sanitized().toJson().toString())
             .apply()
     }
 
@@ -179,11 +205,14 @@ class LocalSessionStore private constructor(context: Context) {
     @Synchronized
     fun finishActive(endedAt: Long): StopResult {
         val active = readActiveStart() ?: return StopResult.NotRunning
-        val session = SessionLogic.createSession(
-            id = java.util.UUID.randomUUID().toString(),
+        val finished = SessionLogic.finishSession(
             active = active,
             endedAt = endedAt,
+            id = java.util.UUID.randomUUID().toString(),
+            commitment = readCommitment(),
+            checkins = readCheckins(),
         )
+        val session = finished.session
 
         if (session == null) {
             val removed = prefs.edit().remove(KEY_ACTIVE_START).commit()
@@ -191,11 +220,18 @@ class LocalSessionStore private constructor(context: Context) {
         }
 
         val sessions = SessionLogic.sortAndTrim(listOf(session) + readSessions())
-        val saved = prefs.edit()
+        val editor = prefs.edit()
             .remove(KEY_ACTIVE_START)
             .putString(KEY_SESSIONS, encodeSessions(sessions))
-            .commit()
-        return if (saved) StopResult.Saved(session) else StopResult.Failed
+        if (finished.breachedCommitment != null) {
+            editor.putString(KEY_COMMITMENT, finished.breachedCommitment.toJson().toString())
+        }
+        val saved = editor.commit()
+        return if (saved) {
+            StopResult.Saved(session, breached = finished.breachedCommitment != null)
+        } else {
+            StopResult.Failed
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -255,6 +291,7 @@ class LocalSessionStore private constructor(context: Context) {
     // Snapshot
     // -------------------------------------------------------------------------
 
+    @Synchronized
     fun readState(): AppState = AppState(
         onboardingDone = isOnboardingDone(),
         profile = readProfile(),
@@ -263,6 +300,7 @@ class LocalSessionStore private constructor(context: Context) {
         activeStart = readActiveStart(),
         checkins = readCheckins(),
         commitment = readCommitment(),
+        themeMode = readThemeMode(),
     )
 
     // -------------------------------------------------------------------------
@@ -294,7 +332,16 @@ class LocalSessionStore private constructor(context: Context) {
         .put("mode", mode.storageValue)
         .put("startedAt", startedAt)
 
-    private fun Profile.toJson(): JSONObject = JSONObject().put("gender", gender)
+    private fun Profile.sanitized(): Profile = Profile(
+        gender = gender.trim(),
+        customGender = customGender.trim().take(GenderLogic.MAX_CUSTOM_GENDER_LENGTH),
+    )
+
+    private fun Profile.toJson(): JSONObject {
+        val json = JSONObject().put("gender", gender)
+        if (customGender.isNotBlank()) json.put("customGender", customGender)
+        return json
+    }
 
     private fun Commitment.toJson(): JSONObject {
         val json = JSONObject()
@@ -304,6 +351,7 @@ class LocalSessionStore private constructor(context: Context) {
             .put("reminderMinute", reminderMinute)
             .put("createdAt", createdAt)
         if (releasedAt != null) json.put("releasedAt", releasedAt)
+        if (breachedAt != null) json.put("breachedAt", breachedAt)
         return json
     }
 
@@ -338,6 +386,11 @@ class LocalSessionStore private constructor(context: Context) {
         } else {
             null
         }
+        val breachedAt = if (item.has("breachedAt") && !item.isNull("breachedAt")) {
+            item.optLong("breachedAt", 0L).takeIf { it > 0L }
+        } else {
+            null
+        }
         return Commitment(
             startDate = startDate,
             durationDays = days,
@@ -345,6 +398,7 @@ class LocalSessionStore private constructor(context: Context) {
             reminderMinute = minute,
             createdAt = item.optLong("createdAt", 0L),
             releasedAt = releasedAt,
+            breachedAt = breachedAt,
         )
     }
 
@@ -357,6 +411,7 @@ class LocalSessionStore private constructor(context: Context) {
         const val KEY_ACTIVE_START = "activeStart"
         const val KEY_CHECKINS = "checkins"
         const val KEY_COMMITMENT = "commitment"
+        const val KEY_THEME_MODE = "themeMode"
 
         private val ALLOWED_COMMITMENT_DAYS = setOf(7, 14, 30)
 
