@@ -41,9 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.privatechrono.app.R
 import com.privatechrono.app.data.AppState
-import com.privatechrono.app.data.GenderLogic
 import com.privatechrono.app.data.RecordMode
 import com.privatechrono.app.domain.DateUtils
+import com.privatechrono.app.domain.GenderLogic
 import com.privatechrono.app.domain.RankTier
 import com.privatechrono.app.domain.calculateRankProgress
 import com.privatechrono.app.domain.formatTimer
