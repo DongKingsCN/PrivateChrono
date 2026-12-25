@@ -1,0 +1,25 @@
+package com.privatechrono.app.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+val Plum = Color(0xFF7A3E65)
+val PlumDark = Color(0xFF35122B)
+val PlumContainer = Color(0xFFF6D8E7)
+val Rose = Color(0xFF9C5B72)
+val RoseContainer = Color(0xFFFADCE4)
+val RoseDark = Color(0xFF3C0B1D)
+val Amber = Color(0xFF8A5A2B)
+val AmberContainer = Color(0xFFFFE2C2)
+val AmberDark = Color(0xFF3F2400)
+val Cream = Color(0xFFFFF8F5)
+val Ink = Color(0xFF24191E)
+val MutedInk = Color(0xFF544248)
+val Blush = Color(0xFFF3E3E8)
+val Outline = Color(0xFF877178)
+val OutlineVariant = Color(0xFFD9C2C9)
+val PureWhite = Color(0xFFFFFFFF)
+val ErrorRed = Color(0xFFB3261E)
+val ErrorContainer = Color(0xFFF9DEDC)
+val ErrorDark = Color(0xFF410E0B)
+val SuccessGreen = Color(0xFF3E7C59)
+val GoldStar = Color(0xFFB8860B)
