@@ -48,7 +48,8 @@ class DateUtilsTest {
         assertNull(grid[0])
         assertEquals("2026-12-01", grid[1]?.dateKey)
         assertEquals(1, grid[1]?.dayOfMonth)
-        assertEquals("2026-12-31", grid[32]?.dateKey)
+        assertEquals("2026-12-31", grid[31]?.dateKey)
+        assertNull(grid[32])
         assertEquals(31, grid.filterNotNull().size)
     }
 

@@ -32,13 +32,14 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # Override the action's legacy default package list so it never asks for
-          # the retired "tools" package. Gradle still gets the exact API/build-tools
-          # versions this project compiles against.
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          # Skip the action's legacy default package list (it still references the
+          # retired "tools" package). The next step installs exactly what we need.
+          packages: ''
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew

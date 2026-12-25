@@ -18,16 +18,16 @@ class RankTest {
             2_880L to RankTier.GRANDMASTER,
         )
 
-        expected.forEach { (minutes, tier) ->
+        expected.forEachIndexed { index, (minutes, tier) ->
             assertEquals(
                 "At $minutes minutes",
                 tier,
                 calculateRankProgress(minutes * 60_000L).tier,
             )
-            if (minutes > 0) {
+            if (index > 0) {
                 assertEquals(
                     "One millisecond below $minutes minutes",
-                    expected[expected.indexOf(minutes to tier) - 1].second,
+                    expected[index - 1].second,
                     calculateRankProgress(minutes * 60_000L - 1L).tier,
                 )
             }
