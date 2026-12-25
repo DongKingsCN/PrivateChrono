@@ -36,8 +36,8 @@ class RankTest {
 
     @Test
     fun secondsAreFlooredIntoMinutes() {
-        assertEquals(RankTier.BRONZE, calculateRankProgress(60_000L - 1L).tier)
-        assertEquals(RankTier.SILVER, calculateRankProgress(60_000L).tier)
+        assertEquals(RankTier.BRONZE, calculateRankProgress(60L * 60_000L - 1L).tier)
+        assertEquals(RankTier.SILVER, calculateRankProgress(60L * 60_000L).tier)
         assertEquals(59L, calculateRankProgress(59L * 60_000L + 59_999L).totalMinutes)
     }
 

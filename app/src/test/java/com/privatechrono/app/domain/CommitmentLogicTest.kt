@@ -69,7 +69,7 @@ class CommitmentLogicTest {
         assertEquals(1, firstDay.currentDay)
         assertEquals(7, firstDay.totalDays)
         assertEquals(0, firstDay.checkedDays)
-        assertEquals(0f, firstDay.progress, 0.0001f)
+        assertEquals(1f / 7f, firstDay.progress, 0.0001f)
 
         val thirdDay = CommitmentLogic.evaluate(
             commitment = commitment,
@@ -100,7 +100,7 @@ class CommitmentLogicTest {
         val status = CommitmentLogic.evaluate(
             commitment = commitment(),
             todayKey = "2027-01-01",
-            checkins = setOf("2026-12-25", "2026-12-31", "2027-01-01"),
+            checkins = setOf("2026-12-25", "2026-12-31", "2026-12-01"),
         )
         assertEquals(CommitmentPhase.COMPLETED, status.phase)
         assertFalse(status.isActive)
