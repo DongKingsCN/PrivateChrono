@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.asFrameworkPaint
 import com.styropyr0.prismal.PrismalShader
 import com.styropyr0.prismal.asPrismalShaderHost
 
