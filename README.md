@@ -243,7 +243,8 @@ v1.2 完成后应使用 `app-release-signed-apk` 中的 `app-release.apk`；v1.0
 - 性别旧值迁移、七项必选选项、其他自定义 30 字上限、模式映射与失效回退
 - 动态计时文案（男机长 / 女矿工 / 仅时长 / 其他性别）
 - 破戒结束、提醒活跃窗口、三个模式循环均触发同一破戒检查、不足 1 秒不破戒
-- 主题模式序列化往返
+- 主题模式序列化往返，以及用内存 SharedPreferences 验证主题跨 Store 实例持久化
+- 旧性别迁移落盘、空白性别不绕过门禁、自定义描述裁剪上限
 - Manifest 隐私（无 `INTERNET` / `ACCESS_NETWORK_STATE`、关闭备份、前台服务与 specialUse 声明）、`FLAG_SECURE`、单存储入口、首次引导和性别门禁
 - 通知栏计时服务（`START_STICKY`、`startForeground`、chronometer、ongoing）与 API 24 / 低 RAM 回退
 - 发布构建开启 R8 和资源收缩、未打包 Material Icons 库

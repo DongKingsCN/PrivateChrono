@@ -15,10 +15,13 @@ import org.json.JSONObject
  * Everything lives in one private SharedPreferences file and is encoded with org.json.
  * There is no network access, no Room and no third-party persistence library.
  */
-class LocalSessionStore private constructor(context: Context) {
+class LocalSessionStore internal constructor(
+    private val prefs: SharedPreferences,
+) {
 
-    private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+    )
 
     // -------------------------------------------------------------------------
     // Onboarding and current mode
